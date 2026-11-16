@@ -589,11 +589,11 @@ input[type="range"] {
 }
 
 .player-container.audio-only .volume-controls {
-  background: var(--fav-border-light, #eee); /* light pill to match gray bg */
+  background: var(--fav-border-light, #e2e8f0); /* light pill to match gray bg */
 }
 
 .player-container.audio-only .volume-controls:hover {
-  background: var(--fav-bg-alt, #f5f5f5);
+  background: var(--fav-bg-alt, #f1f5f9);
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.12);
 }
 
@@ -606,7 +606,7 @@ input[type="range"] {
 }
 
 .player-container.audio-only .control-btn.boxed {
-  border-color: #999;
+  border-color: #94a3b8;
   color: var(--fav-text);
   background: rgba(0, 0, 0, 0.03);
 }
@@ -614,7 +614,7 @@ input[type="range"] {
 .player-container.audio-only .control-btn.boxed:hover {
   background: var(--fav-bg-header);
   color: var(--fav-primary);
-  border-color: #666;
+  border-color: #64748b;
 }
 
 .player-container.audio-only .control-btn.boxed.active {

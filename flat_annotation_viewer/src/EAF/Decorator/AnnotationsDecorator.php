@@ -29,7 +29,13 @@ class AnnotationsDecorator
             if ($annotation['type'] === Parser::ANNOTATION_TYPE_REF) {
 
                 $id = self::findReference($annotations, $annotation['ref']);
-                $annotation['referenced_annotation'] = &$annotations[$id] ?? null;
+                // Bind only existing, distinct parents. A reference to a
+                // missing id must not create an empty phantom annotation.
+                if ($id !== null && $id !== $annotation['id']) {
+                    $annotation['referenced_annotation'] = &$annotations[$id];
+                } else {
+                    $annotation['referenced_annotation'] = null;
+                }
             }
 
             if ($annotation['type'] === Parser::ANNOTATION_TYPE_ALIGNABLE) {

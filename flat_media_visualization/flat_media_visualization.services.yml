@@ -1,3 +1,21 @@
 services:
+  logger.channel.flat_media_visualization:
+    parent: logger.channel_base
+    arguments: ['flat_media_visualization']
+
+  flat_media_visualization.source_cache_locator:
+    class: Drupal\flat_media_visualization\SourceCacheLocator
+    arguments: ['@file_system', '@http_client', '@logger.channel.flat_media_visualization', '@config.factory']
+
   flat_media_visualization.generator:
     class: Drupal\flat_media_visualization\Generator
+    arguments: ['@flat_media_visualization.source_cache_locator', '@flat_media_visualization.artifact_storage']
+
+  flat_media_visualization.transient:
+    class: Drupal\Core\KeyValueStore\KeyValueStoreExpirableInterface
+    factory: ['@keyvalue.expirable.database', 'get']
+    arguments: ['flat_media_visualization_transient']
+
+  flat_media_visualization.artifact_storage:
+    class: Drupal\flat_media_visualization\ArtifactStorage
+    arguments: ['@flat_media_visualization.transient', '@datetime.time', '@logger.channel.flat_media_visualization']

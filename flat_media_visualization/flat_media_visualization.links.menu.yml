@@ -1,0 +1,6 @@
+flat_media_visualization.settings:
+  title: 'FLAT Media Visualization'
+  description: 'Configure waveform and spectrogram cache storage.'
+  route_name: flat_media_visualization.settings
+  parent: system.admin_config_flat
+  weight: 40

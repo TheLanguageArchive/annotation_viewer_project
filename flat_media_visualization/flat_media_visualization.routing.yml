@@ -15,3 +15,11 @@ flat_media_visualization.data:
         type: entity:node
       media:
         type: entity:media
+
+flat_media_visualization.settings:
+  path: '/admin/config/flat/media-visualization'
+  defaults:
+    _form: '\Drupal\flat_media_visualization\Form\VisualizationSettingsForm'
+    _title: 'FLAT Media Visualization'
+  requirements:
+    _permission: 'administer site configuration'

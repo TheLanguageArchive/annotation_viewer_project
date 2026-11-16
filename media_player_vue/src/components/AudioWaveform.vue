@@ -31,7 +31,7 @@ const initialize = async () => {
     statusUrl: props.visualizationUrl, peaksUrl: props.peaksUrl,
     duration: mediaStore.duration / 1000, currentTime: mediaStore.currentTime,
     wave: {
-      waveColor: mediaStore.darkMode ? '#555555' : '#c0cfe0',
+      waveColor: mediaStore.darkMode ? '#71808e' : '#c9d4df',
       progressColor: mediaStore.darkMode ? '#3facf7' : '#007bff',
       cursorColor: '#007bff', cursorWidth: 2,
       height: 'auto',
@@ -59,7 +59,7 @@ watch(() => mediaStore.currentTime, ms => {
 
 watch(() => mediaStore.waveformHeight, height => visualization.ws?.setOptions({ height }));
 watch(() => mediaStore.darkMode, dark => visualization.ws?.setOptions({
-  waveColor: dark ? '#555555' : '#c0cfe0', progressColor: dark ? '#3facf7' : '#007bff',
+  waveColor: dark ? '#71808e' : '#c9d4df', progressColor: dark ? '#3facf7' : '#007bff',
 }));
 </script>
 
@@ -81,8 +81,8 @@ watch(() => mediaStore.darkMode, dark => visualization.ws?.setOptions({
 <style scoped>
 .waveform-wrapper {
   width: 100%;
-  background: var(--fav-bg-alt, #f5f5f5);
-  border-bottom: 1px solid var(--fav-border, #ddd);
+  background: var(--fav-bg-waveform, #f8fafc);
+  border-bottom: 1px solid var(--fav-border, #cbd5e1);
   padding: 8px 0;
   box-sizing: border-box;
   min-height: 80px;
@@ -104,7 +104,7 @@ watch(() => mediaStore.darkMode, dark => visualization.ws?.setOptions({
   width: 100%;
   text-align: center;
   font-size: 12px;
-  color: var(--fav-text-muted, #888);
+  color: var(--fav-text-muted, #64748b);
   font-family: sans-serif;
 }
 </style>

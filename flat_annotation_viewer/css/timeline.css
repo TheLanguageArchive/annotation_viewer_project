@@ -7,8 +7,8 @@
   order: 2;
   /* Move below the media player */
   padding: 10px;
-  background: #eee;
-  border: 1px solid #ccc;
+  background: #e6ebf0;
+  border: 1px solid #d2dbe4;
   display: flex;
   gap: 20px;
   align-items: center;
@@ -22,8 +22,8 @@
 #flat-annotation-viewer .timeline-controls {
   order: 3;
   padding: 8px 10px;
-  background: #f0f0f0;
-  border: 1px solid #ddd;
+  background: #e8eff6;
+  border: 1px solid #d2dbe4;
   border-bottom: none;
   display: flex;
   justify-content: flex-end;
@@ -36,8 +36,8 @@
   order: 4;
   width: 100%;
   overflow-x: auto;
-  background: #f8f9fa;
-  border: 1px solid #ddd;
+  background: #fafbfd;
+  border: 1px solid #d2dbe4;
   position: relative;
   font-family: sans-serif;
 }
@@ -61,16 +61,16 @@
 #flat-annotation-viewer .timeline-header {
   position: sticky;
   top: 0;
-  background: #eee;
+  background: #e6ebf0;
   z-index: 10;
   height: 30px;
-  border-bottom: 1px solid #ccc;
+  border-bottom: 1px solid #d2dbe4;
 }
 
 #flat-annotation-viewer .timeline-tier {
   display: flex;
   height: 40px;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid #e6ebf0;
   position: relative;
   white-space: nowrap;
 }
@@ -79,8 +79,8 @@
   position: sticky;
   left: 0;
   width: 150px;
-  background: #f0f0f0;
-  border-right: 1px solid #ccc;
+  background: #e8eff6;
+  border-right: 1px solid #d2dbe4;
   padding: 5px;
   font-size: 12px;
   font-weight: bold;

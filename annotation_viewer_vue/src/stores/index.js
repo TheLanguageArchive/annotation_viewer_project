@@ -1,3 +1,4 @@
+import { annotationStart, annotationEnd, mediaOffset, mediaTime, annotationTime } from '../timing.mjs';
 import { defineStore } from 'pinia'
 
 export const useEafStore = defineStore('eaf', {
@@ -177,8 +178,8 @@ export const useEafStore = defineStore('eaf', {
       const events = [];
       Object.values(this.eaf?.tiers || {}).forEach(tier => {
         Object.values(tier.annotations || {}).forEach(ann => {
-          const start = ann.custom_start ?? ann.start ?? ann.referenced_annotation?.custom_start ?? ann.referenced_annotation?.start;
-          const end = ann.custom_end ?? ann.end ?? ann.referenced_annotation?.custom_end ?? ann.referenced_annotation?.end;
+          const start = annotationStart(ann);
+          const end = annotationEnd(ann);
           if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return;
           events.push({ time: start, kind: 1, id: ann.id });
           events.push({ time: end, kind: -1, id: ann.id });
@@ -239,7 +240,12 @@ export const useMediaStore = defineStore('media', {
     fps: 25,
     frameDuration: 40 // ms
   }),
+  getters: {
+    offset: state => mediaOffset(state.currentMedia, useEafStore().eaf?.header?.media?.media || []),
+  },
   actions: {
+    toMediaTime(time) { return mediaTime(time, this.offset); },
+    fromMediaTime(time) { return annotationTime(time, this.offset); },
     setFps(fps) {
       this.fps = fps;
       this.frameDuration = 1000 / fps;
@@ -249,6 +255,7 @@ export const useMediaStore = defineStore('media', {
     },
     updateTime(timeMs) {
       this.currentTime = timeMs
+      useEafStore().updateActiveAnnotations(timeMs);
     },
     setLocations(locs) {
       this.locations = locs

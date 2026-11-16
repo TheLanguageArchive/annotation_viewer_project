@@ -9,7 +9,7 @@ const props = defineProps({
   height: { type: String, default: '500px' }
 });
 
-const version = "1.0.165";
+const version = "1.0.168";
 const mediaStore = useMediaStore();
 const isFullScreen = ref(false);
 const appRef = ref(null);
@@ -196,32 +196,34 @@ const fullscreenStyle = computed(() => {
 
   /* Theme Variables */
   --fav-bg: #ffffff;
-  --fav-text: #333333;
-  --fav-text-muted: #888888;
-  --fav-border: #dddddd;
-  --fav-border-light: #eeeeee;
-  --fav-bg-alt: #f5f5f5;
-  --fav-bg-header: #f0f0f0;
-  --fav-bg-active: #e6f0ff;
+  --fav-text: #334155;
+  --fav-text-muted: #64748b;
+  --fav-border: #d2dbe4;
+  --fav-border-light: #e8edf1;
+  --fav-bg-alt: #f6f8fa;
+  --fav-bg-waveform: #f8fafc;
+  --fav-bg-header: #f2f5f8;
+  --fav-bg-active: #ecf2f9;
   --fav-primary: #007bff;
   --fav-player-bg: #ffffff;
   --fav-control-bg: #ffffff;
-  --fav-range-track: #e8e8e8;
+  --fav-range-track: #e2e8ee;
 }
 
 .media-player-app.dark-mode {
-  --fav-bg: #1a1a1a;
-  --fav-text: #e0e0e0;
-  --fav-text-muted: #a0a0a0;
-  --fav-border: #333333;
-  --fav-border-light: #2a2a2a;
-  --fav-bg-alt: #242424;
-  --fav-bg-header: #2d2d2d;
-  --fav-bg-active: #2c3e50;
+  --fav-bg: #1c242c;
+  --fav-text: #e2eaf2;
+  --fav-text-muted: #a8b6c5;
+  --fav-border: #4b5866;
+  --fav-border-light: #424f5b;
+  --fav-bg-alt: #323b45;
+  --fav-bg-waveform: #3b4550;
+  --fav-bg-header: #3a444e;
+  --fav-bg-active: #364550;
   --fav-primary: #3facf7;
-  --fav-player-bg: #111111;
-  --fav-control-bg: #222222;
-  --fav-range-track: #666666;
+  --fav-player-bg: #1b2027;
+  --fav-control-bg: #303a45;
+  --fav-range-track: #71808e;
 }
 
 .media-player-app:fullscreen {
@@ -233,7 +235,7 @@ const fullscreenStyle = computed(() => {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
-  color: #333;
+  color: #334155;
   overflow: hidden; /* No scrolling in dedicated player fullscreen */
   display: flex;
   flex-direction: column;
@@ -296,7 +298,7 @@ const fullscreenStyle = computed(() => {
   flex: 1 !important;
   min-height: 0 !important;
   border-bottom: none;
-  border-top: 1px solid var(--fav-border, #ddd);
+  border-top: 1px solid var(--fav-border, #cbd5e1);
   overflow: hidden;
 }
 
@@ -304,7 +306,7 @@ const fullscreenStyle = computed(() => {
   flex: 0 0 auto !important;
   min-height: 0 !important;
   border-bottom: none;
-  border-top: 1px solid var(--fav-border, #ddd);
+  border-top: 1px solid var(--fav-border, #cbd5e1);
   overflow: hidden;
 }
 
@@ -354,7 +356,7 @@ const fullscreenStyle = computed(() => {
 .resize-handle-bar {
   width: 60px;
   height: 2px;
-  background: #aaa;
+  background: #94a3b8;
   border-radius: 1px;
   box-shadow: 0 1px 2px rgba(0,0,0,0.5);
 }

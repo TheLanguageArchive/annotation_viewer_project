@@ -1,9 +1,8 @@
 <script setup>
 import { ref, onMounted, onUnmounted, watch, computed, provide } from 'vue';
-import { useMediaStore, useEafStore } from '../stores';
+import { useMediaStore } from '../stores';
 
 const mediaStore = useMediaStore();
-const eafStore = useEafStore();
 const videoRef = ref(null);
 const timeDisplayRef = ref(null);
 const progressRef = ref(null);
@@ -16,6 +15,7 @@ provide('audioRef', videoRef);
 // Last time written to the store from the video's own progress; the
 // currentTime watcher must not seek the video in response to these echoes.
 let lastVideoSyncTime = -1;
+watch(() => mediaStore.currentMedia, () => { lastVideoSyncTime = -1; });
 
 const formatTime = (ms) => {
   if (!ms && ms !== 0) return '00:00';
@@ -39,12 +39,11 @@ const updateTimeIndicators = (timeMs) => {
 const syncTimeFromVideo = (timeMs) => {
   lastVideoSyncTime = timeMs;
   mediaStore.updateTime(timeMs);
-  eafStore.updateActiveAnnotations(timeMs);
 };
 
 const updateSmoothTime = () => {
   if (videoRef.value && !videoRef.value.paused) {
-    let timeMs = videoRef.value.currentTime * 1000;
+    let timeMs = mediaStore.fromMediaTime(videoRef.value.currentTime * 1000);
 
     // 1. Check segment boundary BEFORE updating store to avoid visual overshoot
     if (mediaStore.isPlayingSegment && mediaStore.selectionEnd !== null) {
@@ -52,7 +51,7 @@ const updateSmoothTime = () => {
         timeMs = mediaStore.selectionEnd - 0.1;
         mediaStore.pause();
         mediaStore.isPlayingSegment = false;
-        videoRef.value.currentTime = timeMs / 1000;
+        videoRef.value.currentTime = mediaStore.toMediaTime(timeMs) / 1000;
       }
     }
 
@@ -75,10 +74,11 @@ onUnmounted(() => {
 
 const onLoadedMetadata = () => {
   if (videoRef.value && videoRef.value.duration && !isNaN(videoRef.value.duration) && videoRef.value.duration !== Infinity) {
-    mediaStore.duration = videoRef.value.duration * 1000;
+    mediaStore.duration = mediaStore.fromMediaTime(videoRef.value.duration * 1000);
   }
   if (videoRef.value) {
     videoRef.value.playbackRate = mediaStore.playbackRate;
+    videoRef.value.currentTime = mediaStore.toMediaTime(mediaStore.currentTime) / 1000;
   }
   if (progressRef.value) progressRef.value.max = mediaStore.duration || 0;
   updateTimeIndicators(mediaStore.currentTime);
@@ -120,7 +120,7 @@ watch(
     updateTimeIndicators(newTimeMs);
     if (newTimeMs === lastVideoSyncTime) return;
     if (videoRef.value) {
-      const newTimeS = newTimeMs / 1000;
+      const newTimeS = mediaStore.toMediaTime(newTimeMs) / 1000;
       if (Math.abs(videoRef.value.currentTime - newTimeS) > 0.015) {
         videoRef.value.currentTime = newTimeS;
       }
@@ -152,7 +152,7 @@ const seek = (e) => {
   const newTimeMs = parseFloat(e.target.value);
   mediaStore.updateTime(newTimeMs);
   if (videoRef.value) {
-    videoRef.value.currentTime = newTimeMs / 1000;
+    videoRef.value.currentTime = mediaStore.toMediaTime(newTimeMs) / 1000;
   }
 };
 
@@ -512,7 +512,8 @@ input[type="range"] {
 /* Audio Only Styles */
 .player-container.audio-only {
   aspect-ratio: auto;
-  height: 54px;
+  height: auto;
+  max-height: none;
   background: var(--fav-bg-alt);
   overflow: visible;
 }

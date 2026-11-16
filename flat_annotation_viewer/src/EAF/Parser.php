@@ -45,6 +45,12 @@ class Parser
     /** @var string */
     const LINGUISTIC_TYPE_INCLUDED_IN          = 'Included_In';
 
+    /** Parent fields kept in a ref annotation's referenced_annotation. */
+    const REFERENCED_FIELDS = [
+        'id' => true, 'type' => true, 'start' => true, 'end' => true,
+        'custom_start' => true, 'custom_end' => true,
+    ];
+
     /**
      * @var SimpleXMLElement
      */
@@ -107,7 +113,45 @@ class Parser
                 SymbolicAssociationDecorator::decorate($tier);
             }
         }
+        unset($tier);
+
+        self::detachReferences($parsed['tiers']);
 
         return $parsed;
+    }
+
+    /**
+     * Replaces live parent references with a copy of the parent's timing.
+     *
+     * The viewer reads only the direct parent's times. Embedding whole parents
+     * repeats every ancestor for each child, and cyclic ANNOTATION_REF chains
+     * cannot be JSON encoded at all.
+     *
+     * @param array $tiers
+     *
+     * @return void
+     */
+    private static function detachReferences(array &$tiers)
+    {
+        $parents = [];
+        foreach ($tiers as $t => $tier) {
+            foreach ($tier['annotations'] as $id => $annotation) {
+                if (!array_key_exists('referenced_annotation', $annotation)) {
+                    continue;
+                }
+                $parent = $annotation['referenced_annotation'];
+                $parents[$t][$id] = is_array($parent)
+                    ? array_intersect_key($parent, self::REFERENCED_FIELDS)
+                    : null;
+            }
+        }
+        foreach ($parents as $t => $annotations) {
+            foreach ($annotations as $id => $parent) {
+                // Break the PHP reference before assigning, or the parent
+                // annotation itself would be overwritten.
+                unset($tiers[$t]['annotations'][$id]['referenced_annotation']);
+                $tiers[$t]['annotations'][$id]['referenced_annotation'] = $parent;
+            }
+        }
     }
 }

@@ -23,7 +23,7 @@ def write_json(path, value):
     path.write_text(json.dumps(value, separators=(',', ':'), allow_nan=False))
 
 
-def generate(source, output, ffmpeg='ffmpeg', ffprobe='ffprobe'):
+def generate(source, output, ffmpeg='ffmpeg', ffprobe='ffprobe', cache_key=None, on_waveform=None):
     probe = subprocess.run([ffprobe, '-v', 'error', '-show_format', '-show_streams',
                             '-of', 'json', str(source)], check=True, capture_output=True, timeout=60)
     metadata = json.loads(probe.stdout)
@@ -39,7 +39,43 @@ def generate(source, output, ffmpeg='ffmpeg', ffprobe='ffprobe'):
                '-i', str(source), '-map', '0:a:0', '-vn', '-ac', '1',
                '-af', f'aresample={SAMPLE_RATE}:async=1:first_pts=0,apad',
                '-t', str(duration), '-ar', str(SAMPLE_RATE), '-f', 'f32le', 'pipe:1']
+    # Publish peaks before doing any spectral work. Decode in batches, not one
+    # Python iteration per sample. A second decode keeps staging disk bounded.
     peaks = []
+    with (output / 'peaks-ffmpeg.log').open('wb') as log:
+        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=log)
+        try:
+            while True:
+                raw = process.stdout.read(SAMPLE_RATE * 4)
+                if not raw:
+                    break
+                samples = np.nan_to_num(np.frombuffer(raw, dtype='<f4'), nan=0, posinf=0, neginf=0)
+                width = SAMPLE_RATE // PEAKS_PER_SECOND
+                samples = np.pad(samples, (0, (-len(samples)) % width)).reshape(-1, width)
+                pairs = np.column_stack((samples.min(axis=1), samples.max(axis=1)))
+                peaks.extend(np.round(pairs, 5).ravel().tolist())
+            process.stdout.close()
+            if process.wait(timeout=60):
+                raise RuntimeError('Waveform audio decode failed.')
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+    (output / 'peaks-ffmpeg.log').unlink()
+    write_json(output / 'peaks.json', {'peaks': [peaks], 'duration': duration})
+    with (output / 'peaks.json').open('rb') as src, gzip.open(output / 'peaks.json.gz', 'wb') as dst:
+        shutil.copyfileobj(src, dst)
+    metadata = {
+        'duration': duration, 'sample_rate': SAMPLE_RATE, 'frequency_bins': BINS,
+        'time_slices_per_second': SLICES_PER_SECOND, 'frequency_min': 0,
+        'frequency_max': SAMPLE_RATE // 2, 'scale': 'linear',
+    }
+    if cache_key:
+        metadata['cache_key'] = cache_key
+    write_json(output / 'waveform.json', metadata)
+    if on_waveform:
+        on_waveform()
+    del peaks
     window = np.hanning(HOP)
     with (output / 'ffmpeg.log').open('wb') as log:
         process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=log)
@@ -53,9 +89,6 @@ def generate(source, output, ffmpeg='ffmpeg', ffprobe='ffprobe'):
                     if len(samples) < HOP:
                         samples = np.pad(samples, (0, HOP - len(samples)))
                     samples = np.nan_to_num(samples, nan=0, posinf=0, neginf=0)
-                    # 100 min/max pairs per second preserve short waveform transients.
-                    for block in samples.reshape(5, SAMPLE_RATE // PEAKS_PER_SECOND):
-                        peaks.extend([round(float(block.min()), 5), round(float(block.max()), 5)])
                     amplitude = np.abs(np.fft.rfft(samples * window, n=FFT_SIZE))[:FFT_SIZE // 2]
                     amplitude *= 2 / window.sum()
                     # Pool adjacent linear-frequency bins (0–8 kHz) into 128 bands.
@@ -74,16 +107,9 @@ def generate(source, output, ffmpeg='ffmpeg', ffprobe='ffprobe'):
                 process.kill()
                 process.wait()
     (output / 'ffmpeg.log').unlink()
-    write_json(output / 'peaks.json', {'peaks': [peaks], 'duration': duration})
-    for name in ('peaks', 'spectrogram'):
-        with (output / f'{name}.json').open('rb') as src, gzip.open(output / f'{name}.json.gz', 'wb') as dst:
-            shutil.copyfileobj(src, dst)
-    # Written last; the Drupal worker atomically publishes the whole directory.
-    write_json(output / 'manifest.json', {
-        'duration': duration, 'sample_rate': SAMPLE_RATE, 'frequency_bins': BINS,
-        'time_slices_per_second': SLICES_PER_SECOND, 'frequency_min': 0,
-        'frequency_max': SAMPLE_RATE // 2, 'scale': 'linear',
-    })
+    with (output / 'spectrogram.json').open('rb') as src, gzip.open(output / 'spectrogram.json.gz', 'wb') as dst:
+        shutil.copyfileobj(src, dst)
+    write_json(output / 'manifest.json', metadata)
 
 
 if __name__ == '__main__':
@@ -92,5 +118,7 @@ if __name__ == '__main__':
     parser.add_argument('output', type=Path)
     parser.add_argument('--ffmpeg', default='ffmpeg')
     parser.add_argument('--ffprobe', default='ffprobe')
+    parser.add_argument('--cache-key')
     args = parser.parse_args()
-    generate(args.source, args.output, args.ffmpeg, args.ffprobe)
+    generate(args.source, args.output, args.ffmpeg, args.ffprobe, args.cache_key,
+             on_waveform=lambda: print('WAVEFORM_READY', flush=True))

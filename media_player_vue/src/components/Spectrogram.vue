@@ -78,8 +78,8 @@ watch(() => mediaStore.spectrogramHeight, initialize);
 <style scoped>
 .spectrogram-wrapper {
   width: 100%;
-  background: var(--fav-bg-alt, #f5f5f5);
-  border-bottom: 1px solid var(--fav-border, #ddd);
+  background: var(--fav-bg-alt, #f1f5f9);
+  border-bottom: 1px solid var(--fav-border, #cbd5e1);
   box-sizing: border-box;
   overflow: hidden;
   flex-shrink: 0;
@@ -99,7 +99,7 @@ watch(() => mediaStore.spectrogramHeight, initialize);
   width: 100%;
   text-align: center;
   font-size: 12px;
-  color: var(--fav-text-muted, #888);
+  color: var(--fav-text-muted, #64748b);
   font-family: sans-serif;
   padding: 8px 0;
 }

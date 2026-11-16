@@ -1,0 +1,5 @@
+flat_visualization_cache_location: private
+flat_visualization_source_cache_roots: []
+flat_visualization_source_cache_subdirectory: Streaming
+flat_visualization_source_path_endpoint: ''
+flat_visualization_source_path_json_field: path

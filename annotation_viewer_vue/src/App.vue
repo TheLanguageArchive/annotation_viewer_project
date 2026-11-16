@@ -1,4 +1,6 @@
 <script setup>
+import { annotationStart, annotationEnd } from './timing.mjs';
+
 import { onMounted, onUnmounted, ref, computed, watch } from 'vue';
 import { useEafStore, useMediaStore } from './stores';
 import MediaPlayer from './components/MediaPlayer.vue';
@@ -11,7 +13,7 @@ const props = defineProps({
   height: { type: String, default: '500px' }
 });
 
-const version = "1.1.193";
+const version = "1.1.198";
 const eafStore = useEafStore();
 const mediaStore = useMediaStore();
 const isFullScreen = ref(false);
@@ -156,8 +158,8 @@ const getActiveSubtitleForTier = (tierId) => {
   
   // 1. Find the annotation that is CURRENTLY active based on EAF timing
   const activeIndex = annotations.findIndex(ann => {
-    const start = ann.custom_start ?? ann.start ?? ann.referenced_annotation?.start ?? 0;
-    const end = ann.custom_end ?? ann.end ?? ann.referenced_annotation?.end ?? 0;
+    const start = annotationStart(ann);
+    const end = annotationEnd(ann);
     return currentTime >= start && currentTime < end;
   });
 
@@ -166,8 +168,8 @@ const getActiveSubtitleForTier = (tierId) => {
   // 2. If nothing is active, check if the RECENTLY active one should still be shown (Persistence)
   // We look for the last annotation that finished within the last minDurationMs
   const lastActive = annotations.findLast((ann, idx) => {
-    const end = ann.custom_end ?? ann.end ?? ann.referenced_annotation?.end ?? 0;
-    const start = ann.custom_start ?? ann.start ?? ann.referenced_annotation?.start ?? 0;
+    const end = annotationEnd(ann);
+    const start = annotationStart(ann);
     
     // Condition A: It ended recently
     const endedRecently = currentTime > end && (currentTime - end) < minDurationMs;
@@ -177,7 +179,7 @@ const getActiveSubtitleForTier = (tierId) => {
     const nextAnn = annotations[idx + 1];
     let nextStartsSoon = false;
     if (nextAnn) {
-      const nextStart = nextAnn.custom_start ?? nextAnn.start ?? nextAnn.referenced_annotation?.start ?? 0;
+      const nextStart = annotationStart(nextAnn);
       if (currentTime >= nextStart) nextStartsSoon = true;
     }
 
@@ -272,7 +274,7 @@ const loadViewer = async (url) => {
         if (eafStore.eaf?.tiers) {
             Object.values(eafStore.eaf.tiers).forEach(tier => {
                 Object.values(tier.annotations).forEach(ann => {
-                      const end = ann.custom_end ?? ann.end ?? ann.referenced_annotation?.end ?? 0;
+                      const end = annotationEnd(ann);
                       if (end > maxTime) maxTime = end;
                 });
             });
@@ -300,7 +302,7 @@ const isVideoMedia = computed(() => {
   
   const m = mediaStore.currentMedia;
   const mime = m.mimetype || '';
-  const id = m.id || ''; // id is the filename
+  const id = m.filename || m.id || ''; // API media may use either field for the filename
   
   // It is video if:
   // 1. Mime starts with video/
@@ -313,7 +315,8 @@ const isVideoMedia = computed(() => {
   return mime.startsWith('video/') || 
          id.toLowerCase().endsWith('.mp4') || 
          id.toLowerCase().endsWith('.mov') ||
-         id.toLowerCase().endsWith('.webm');
+         id.toLowerCase().endsWith('.webm') ||
+         id.toLowerCase().endsWith('.ogv');
 });
 const fullscreenPlayerHeight = ref(65); // Percentage of VH
 const playerHeight = ref(null);
@@ -364,13 +367,13 @@ const fullscreenStyle = computed(() => {
     :class="{ 
       'subtitle-active-view': eafStore.viewMode === 'subtitle',
       'is-resizing': isResizing,
-      'has-custom-player-height': playerHeight !== null,
+      'has-custom-player-height': isVideoMedia && playerHeight !== null,
       'dark-mode': eafStore.darkMode
     }"
     ref="appRef"
     @mousemove="handleMouseMove"
     :style="fullscreenStyle"
-    data-build-version="1.1.189"
+    data-build-version="1.1.198"
   >
     <div v-if="eafStore.loading" class="overlay">Loading Annotation Data...</div>
     <div v-else-if="eafStore.apiData?.accessible === false" class="overlay access-denied">You do not have access to this file.</div>
@@ -380,8 +383,9 @@ const fullscreenStyle = computed(() => {
       <div class="player-controls-section" :class="{ 'video-background': isVideoMedia }">
         <MediaPlayer />
         
-        <!-- Resize Handle -->
-        <div 
+        <!-- Video resize handle -->
+        <div
+          v-if="isVideoMedia"
           class="resize-handle"
           @mousedown.prevent="handleResizeStart"
           title="Drag to resize media section"
@@ -461,13 +465,13 @@ const fullscreenStyle = computed(() => {
                 :key="ann.id"
                 class="table-row"
                 :class="{ active: eafStore.activeAnnotationIds.includes(ann.id) }"
-                @click="mediaStore.updateTime(ann.start ?? ann.referenced_annotation?.start)"
+                @click="mediaStore.updateTime(annotationStart(ann))"
               >
                 <td class="time">{{ index + 1 }}</td>
                 <td class="text" style="width: auto;">{{ ann.value }}</td>
-                <td v-if="eafStore.showGridTimestamps" class="time time-col">{{ ((ann.custom_start ?? ann.start ?? ann.referenced_annotation?.start ?? 0) / 1000).toFixed(3) }}</td>
-                <td v-if="eafStore.showGridTimestamps" class="time time-col">{{ ((ann.custom_end ?? ann.end ?? ann.referenced_annotation?.end ?? 0) / 1000).toFixed(3) }}</td>
-                <td v-if="eafStore.showGridTimestamps" class="time time-col">{{ (((ann.custom_end ?? ann.end ?? ann.referenced_annotation?.end ?? 0) - (ann.custom_start ?? ann.start ?? ann.referenced_annotation?.start ?? 0)) / 1000).toFixed(3) }}</td>
+                <td v-if="eafStore.showGridTimestamps" class="time time-col">{{ ((annotationStart(ann)) / 1000).toFixed(3) }}</td>
+                <td v-if="eafStore.showGridTimestamps" class="time time-col">{{ ((annotationEnd(ann)) / 1000).toFixed(3) }}</td>
+                <td v-if="eafStore.showGridTimestamps" class="time time-col">{{ (((annotationEnd(ann)) - (annotationStart(ann))) / 1000).toFixed(3) }}</td>
               </tr>
             </tbody>
           </table>
@@ -495,7 +499,7 @@ const fullscreenStyle = computed(() => {
                         backgroundColor: eafStore.activeAnnotationIds.includes(ann.id) ? getTierColor(tierId, 0.2) : 'transparent',
                         borderColor: eafStore.activeAnnotationIds.includes(ann.id) ? getTierColor(tierId) : 'transparent'
                       }"
-                      @click="mediaStore.updateTime(ann.start ?? ann.referenced_annotation?.start ?? 0)"
+                      @click="mediaStore.updateTime(annotationStart(ann))"
                     >
                       {{ ann.value }}
                     </span>
@@ -504,7 +508,7 @@ const fullscreenStyle = computed(() => {
               </div>
             </div>
           </div>
-          <div v-if="!eafStore.subtitleTiers?.length" class="no-selection" style="color: #666; padding: 20px; text-align: center; width: 100%;">
+          <div v-if="!eafStore.subtitleTiers?.length" class="no-selection" style="color: #64748b; padding: 20px; text-align: center; width: 100%;">
             Select up to 3 tiers from the columns selectors above.
           </div>
         </div>
@@ -544,32 +548,34 @@ const fullscreenStyle = computed(() => {
 
   /* Theme Variables */
   --fav-bg: #ffffff;
-  --fav-text: #333333;
-  --fav-text-muted: #888888;
-  --fav-border: #dddddd;
-  --fav-border-light: #eeeeee;
-  --fav-bg-alt: #f5f5f5;
-  --fav-bg-header: #f0f0f0;
-  --fav-bg-active: #e6f0ff;
+  --fav-text: #334155;
+  --fav-text-muted: #64748b;
+  --fav-border: #d2dbe4;
+  --fav-border-light: #e8edf1;
+  --fav-bg-alt: #f6f8fa;
+  --fav-bg-waveform: #f8fafc;
+  --fav-bg-header: #f2f5f8;
+  --fav-bg-active: #ecf2f9;
   --fav-primary: #007bff;
   --fav-player-bg: #ffffff;
   --fav-control-bg: #ffffff;
-  --fav-range-track: #e8e8e8;
+  --fav-range-track: #e2e8ee;
 }
 
 .annotation-viewer-app.dark-mode {
-  --fav-bg: #1a1a1a;
-  --fav-text: #e0e0e0;
-  --fav-text-muted: #a0a0a0;
-  --fav-border: #333333;
-  --fav-border-light: #2a2a2a;
-  --fav-bg-alt: #242424;
-  --fav-bg-header: #2d2d2d;
-  --fav-bg-active: #2c3e50;
+  --fav-bg: #1c242c;
+  --fav-text: #e2eaf2;
+  --fav-text-muted: #a8b6c5;
+  --fav-border: #4b5866;
+  --fav-border-light: #424f5b;
+  --fav-bg-alt: #323b45;
+  --fav-bg-waveform: #3b4550;
+  --fav-bg-header: #3a444e;
+  --fav-bg-active: #364550;
   --fav-primary: #3facf7;
-  --fav-player-bg: #111111;
-  --fav-control-bg: #222222;
-  --fav-range-track: #666666;
+  --fav-player-bg: #1b2027;
+  --fav-control-bg: #303a45;
+  --fav-range-track: #71808e;
 }
 
 /* Remove Title */
@@ -585,7 +591,7 @@ const fullscreenStyle = computed(() => {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
-  color: #333;
+  color: #334155;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -594,7 +600,7 @@ const fullscreenStyle = computed(() => {
   --fav-player-max-width: 100%;
 }
 
-.annotation-viewer-app.subtitle-active-view:fullscreen .player-controls-section {
+.annotation-viewer-app.subtitle-active-view:fullscreen .player-controls-section.video-background {
   background: #000; /* Ensure container is black */
   width: 100%;
   max-width: 100%; /* Truly full screen width */
@@ -645,7 +651,7 @@ const fullscreenStyle = computed(() => {
   bottom: 1px;
   right: 2px;
   font-size: 8px;
-  color: #ddd;
+  color: #cbd5e1;
   pointer-events: none;
   z-index: 5;
 }
@@ -662,7 +668,7 @@ const fullscreenStyle = computed(() => {
 }
 
 /* The actual "fading" part of the player section should only happen via the overlay */
-.annotation-viewer-app.subtitle-active-view:fullscreen .player-controls-section {
+.annotation-viewer-app.subtitle-active-view:fullscreen .player-controls-section.video-background {
   background: #000;
 }
 
@@ -703,15 +709,14 @@ const fullscreenStyle = computed(() => {
   overflow-x: auto;
 }
 
-/* Player Section - ALWAYS full width and black in fullscreen */
+/* Keep the player section full width in fullscreen. */
 .annotation-viewer-app:fullscreen .player-controls-section {
   width: 100% !important;
-  background: #000 !important;
   border: none;
 }
 
-/* Force Player Container to fill the black void, ignoring aspect ratio constraints */
-.annotation-viewer-app:fullscreen .player-container {
+/* Video fills the resizable fullscreen area. Audio keeps its natural height. */
+.annotation-viewer-app:fullscreen .player-controls-section.video-background .player-container {
   aspect-ratio: auto !important;
   width: 100% !important;
   max-width: none !important;
@@ -893,7 +898,7 @@ const fullscreenStyle = computed(() => {
   top: 4px;
   left: 0;
   font-size: 10px;
-  color: #bbb;
+  color: #a8b6c5;
   text-transform: uppercase;
   letter-spacing: 1px;
   text-align: left;
@@ -933,7 +938,7 @@ const fullscreenStyle = computed(() => {
 }
 
 .no-selection {
-  color: #666;
+  color: #64748b;
   font-style: italic;
 }
 </style>
@@ -962,7 +967,7 @@ const fullscreenStyle = computed(() => {
   display: flex !important;
 }
 
-.annotation-viewer-app:not(:fullscreen).has-custom-player-height .player-container {
+.annotation-viewer-app:not(:fullscreen).has-custom-player-height .player-controls-section.video-background .player-container {
   height: var(--fav-player-height) !important;
   max-height: none !important;
   aspect-ratio: auto;
@@ -976,7 +981,7 @@ const fullscreenStyle = computed(() => {
 .resize-handle-bar {
   width: 60px; /* Slightly wider grip */
   height: 2px; /* Very thin visual indicator */
-  background: #aaa; /* Lighter for visibility on black */
+  background: #94a3b8; /* Lighter for visibility on black */
   border-radius: 1px;
   box-shadow: 0 1px 2px rgba(0,0,0,0.5); /* Add depth since we removed borders */
 }
@@ -985,7 +990,7 @@ const fullscreenStyle = computed(() => {
   Global overrides within Shadow DOM 
   These apply to elements inside the shadow root matching :fullscreen 
 */
-.annotation-viewer-app:fullscreen .player-container {
+.annotation-viewer-app:fullscreen .player-controls-section.video-background .player-container {
   /* Use CSS variable linked to state, default to 65vh if not set */
   max-height: var(--fav-fs-player-height, 65vh) !important;
   height: var(--fav-fs-player-height, 65vh) !important; /* Force height to match max-height */
@@ -995,7 +1000,7 @@ const fullscreenStyle = computed(() => {
 }
 
 /* Disable transition during drag for responsiveness */
-.annotation-viewer-app.is-resizing:fullscreen .player-container {
+.annotation-viewer-app.is-resizing:fullscreen .player-controls-section.video-background .player-container {
   transition: none;
 }
 </style>

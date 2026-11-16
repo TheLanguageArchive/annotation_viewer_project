@@ -21,6 +21,8 @@ releases/
 
 # Keep only the JavaScript bundles referenced by the current Drupal libraries.
 flat_annotation_viewer/js/annotation-viewer-v*.js
-!flat_annotation_viewer/js/annotation-viewer-v193.js
+!flat_annotation_viewer/js/annotation-viewer-v194.js
 flat_media_player/js/media-player-v*.js
-!flat_media_player/js/media-player-v165.js
+!flat_media_player/js/media-player-v166.js
+
+!flat_annotation_viewer/js/annotation-viewer-v198.js

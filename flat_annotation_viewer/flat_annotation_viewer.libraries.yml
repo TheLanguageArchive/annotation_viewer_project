@@ -1,7 +1,7 @@
 annotation-viewer:
-  version: 1.1.193
+  version: 1.1.199
   js:
-    js/annotation-viewer-v193.js: { preprocess: false, version: '1.1.193' }
+    js/annotation-viewer-v199.js: { preprocess: false, version: '1.1.199' }
     js/annotation-viewer-init.js: { version: '1.0.70' }
   dependencies:
     - core/jquery

@@ -30,7 +30,7 @@ const initialize = async () => {
   await visualization.load({
     container: containerRef.value, url: props.audioUrl,
     statusUrl: props.visualizationUrl, peaksUrl: props.peaksUrl,
-    duration: mediaStore.duration / 1000, currentTime: mediaStore.currentTime,
+    duration: mediaStore.toMediaTime(mediaStore.duration) / 1000, currentTime: mediaStore.toMediaTime(mediaStore.currentTime),
     wave: {
       waveColor: "transparent",
       progressColor: "transparent",
@@ -46,7 +46,7 @@ const initialize = async () => {
     onError: message => { error.value = message; isLoading.value = false; },
     onReady: () => {
       isLoading.value = false; isReady.value = true;
-      visualization.ws?.updateProgress(mediaStore.currentTime / 1000);
+      visualization.ws?.updateProgress(mediaStore.toMediaTime(mediaStore.currentTime) / 1000);
     },
 
   });
@@ -55,7 +55,7 @@ onMounted(() => { mounted = true; initialize(); });
 onUnmounted(() => { mounted = false; visualization.destroy(); });
 watch(() => [props.audioUrl, props.visualizationUrl, props.peaksUrl], initialize);
 watch(() => mediaStore.currentTime, ms => {
-  if (visualization.ws?.getDecodedData()) visualization.ws.updateProgress(ms / 1000);
+  if (visualization.ws?.getDecodedData()) visualization.ws.updateProgress(mediaStore.toMediaTime(ms) / 1000);
 });
 watch(() => eafStore.pixelsPerSecond, value => { if (visualization.ws?.getDecodedData()) visualization.ws.zoom(value); });
 watch(() => eafStore.spectrogramHeight, initialize);
@@ -74,7 +74,7 @@ watch(() => eafStore.spectrogramHeight, initialize);
     <div
       ref="containerRef"
       class="spectrogram-container"
-      :style="{ width: '100%', height: props.isFullScreen ? '100%' : (eafStore.spectrogramHeight + 'px') }"
+      :style="{ transform: `translateX(${-mediaStore.offset / 1000 * eafStore.pixelsPerSecond}px)`, width: (mediaStore.toMediaTime(mediaStore.duration) / 1000 * eafStore.pixelsPerSecond) + 'px', height: props.isFullScreen ? '100%' : (eafStore.spectrogramHeight + 'px') }"
       :class="{ 'spectrogram-hidden': isLoading || !!error }"
     ></div>
   </div>
@@ -82,10 +82,10 @@ watch(() => eafStore.spectrogramHeight, initialize);
 
 <style scoped>
 .spectrogram-wrapper {
-  background: var(--fav-bg-alt, #f5f5f5);
-  border-bottom: 1px solid var(--fav-border, #ddd);
+  background: var(--fav-bg-alt, #f1f5f9);
+  border-bottom: 1px solid var(--fav-border, #cbd5e1);
   box-sizing: border-box;
-  overflow: visible;
+  overflow: hidden;
   position: relative;
   flex-shrink: 0;
   cursor: crosshair;
@@ -106,7 +106,7 @@ watch(() => eafStore.spectrogramHeight, initialize);
   box-sizing: border-box;
   padding: 12px 0;
   font-size: 12px;
-  color: var(--fav-text-muted, #888);
+  color: var(--fav-text-muted, #64748b);
   font-family: sans-serif;
   white-space: normal;
   overflow-wrap: anywhere;

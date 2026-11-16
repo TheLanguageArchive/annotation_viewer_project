@@ -16,6 +16,7 @@ const tiersList = computed(() => {
 const mediaSources = computed(() => {
   if (!eafStore.apiData?.locations) return [];
   return Object.entries(eafStore.apiData.locations).map(([name, data]) => ({
+    ...data,
     id: name, // Using name (filename) as ID
     filename: data.label || name,
     url: data.url
@@ -28,7 +29,7 @@ const onTierChange = (event) => {
 
 const onMediaChange = (event) => {
   const selectedMediaId = event.target.value;
-  const selectedMedia = mediaSources.value.find(m => String(m.filename) === String(selectedMediaId));
+  const selectedMedia = mediaSources.value.find(m => String(m.id) === String(selectedMediaId));
   if (selectedMedia) {
     mediaStore.currentMedia = selectedMedia;
   }
@@ -238,7 +239,7 @@ const props2 = defineProps({
               <div 
                 class="multiselect-item all-option"
                 @click="onToggleAllTiers"
-                style="border-bottom: 1px solid #eee; font-weight: bold;"
+                style="border-bottom: 1px solid var(--fav-border-light); font-weight: bold;"
               >
                 <input type="checkbox" :checked="eafStore.hiddenTimelineTiers.length === 0" readonly>
                 <span>- All -</span>
@@ -474,7 +475,7 @@ const props2 = defineProps({
 }
 
 .multiselect-item:hover {
-  background: #f5f5f5;
+  background: var(--fav-bg-alt);
 }
 
 .zoom-wrap {

@@ -1,0 +1,22 @@
+flat_media_visualization.settings:
+  type: config_object
+  label: 'FLAT Media Visualization settings'
+  mapping:
+    flat_visualization_cache_location:
+      type: string
+      label: 'Cache location'
+    flat_visualization_source_cache_roots:
+      type: sequence
+      label: 'Allowed source cache roots'
+      sequence:
+        type: string
+        label: 'Archive root'
+    flat_visualization_source_cache_subdirectory:
+      type: string
+      label: 'Source cache subdirectory'
+    flat_visualization_source_path_endpoint:
+      type: string
+      label: 'Physical source path API endpoint'
+    flat_visualization_source_path_json_field:
+      type: string
+      label: 'Physical source path JSON field'

@@ -30,9 +30,9 @@ const initialize = async () => {
   await visualization.load({
     container: waveformRef.value, url: props.audioUrl,
     statusUrl: props.visualizationUrl, peaksUrl: props.peaksUrl,
-    duration: mediaStore.duration / 1000, currentTime: mediaStore.currentTime,
+    duration: mediaStore.toMediaTime(mediaStore.duration) / 1000, currentTime: mediaStore.toMediaTime(mediaStore.currentTime),
     wave: {
-      waveColor: eafStore.darkMode ? '#555555' : '#c0cfe0',
+      waveColor: eafStore.darkMode ? '#71808e' : '#c9d4df',
       progressColor: eafStore.darkMode ? '#3facf7' : '#007bff',
       cursorColor: "transparent", cursorWidth: 0,
       height: eafStore.waveformHeight,
@@ -46,7 +46,7 @@ const initialize = async () => {
     onError: message => { error.value = message; isLoading.value = false; },
     onReady: () => {
       isLoading.value = false; isReady.value = true;
-      visualization.ws?.updateProgress(mediaStore.currentTime / 1000);
+      visualization.ws?.updateProgress(mediaStore.toMediaTime(mediaStore.currentTime) / 1000);
     },
 
   });
@@ -55,12 +55,12 @@ onMounted(() => { mounted = true; initialize(); });
 onUnmounted(() => { mounted = false; visualization.destroy(); });
 watch(() => [props.audioUrl, props.visualizationUrl, props.peaksUrl], initialize);
 watch(() => mediaStore.currentTime, ms => {
-  if (visualization.ws?.getDecodedData()) visualization.ws.updateProgress(ms / 1000);
+  if (visualization.ws?.getDecodedData()) visualization.ws.updateProgress(mediaStore.toMediaTime(ms) / 1000);
 });
 watch(() => eafStore.pixelsPerSecond, value => { if (visualization.ws?.getDecodedData()) visualization.ws.zoom(value); });
 watch(() => eafStore.waveformHeight, height => visualization.ws?.setOptions({ height }));
 watch(() => eafStore.darkMode, dark => visualization.ws?.setOptions({
-  waveColor: dark ? '#555555' : '#c0cfe0', progressColor: dark ? '#3facf7' : '#007bff',
+  waveColor: dark ? '#71808e' : '#c9d4df', progressColor: dark ? '#3facf7' : '#007bff',
 }));
 </script>
 
@@ -77,7 +77,7 @@ watch(() => eafStore.darkMode, dark => visualization.ws?.setOptions({
     <div
       ref="waveformRef"
       class="waveform-container"
-      :style="{ height: props.isFullScreen ? '100%' : (eafStore.waveformHeight + 'px') }"
+      :style="{ transform: `translateX(${-mediaStore.offset / 1000 * eafStore.pixelsPerSecond}px)`, width: (mediaStore.toMediaTime(mediaStore.duration) / 1000 * eafStore.pixelsPerSecond) + 'px', height: props.isFullScreen ? '100%' : (eafStore.waveformHeight + 'px') }"
       :class="{ 'waveform-hidden': isLoading || !!error }"
     ></div>
   </div>
@@ -85,10 +85,10 @@ watch(() => eafStore.darkMode, dark => visualization.ws?.setOptions({
 
 <style scoped>
 .waveform-wrapper {
-  background: var(--fav-bg-alt, #f5f5f5);
-  border-bottom: 1px solid var(--fav-border, #ddd);
+  background: var(--fav-bg-waveform, #f8fafc);
+  border-bottom: 1px solid var(--fav-border, #cbd5e1);
   box-sizing: border-box;
-  overflow: visible;
+  overflow: hidden;
   position: relative;
   flex-shrink: 0;
 }
@@ -108,7 +108,7 @@ watch(() => eafStore.darkMode, dark => visualization.ws?.setOptions({
   box-sizing: border-box;
   padding: 12px 0;
   font-size: 12px;
-  color: var(--fav-text-muted, #888);
+  color: var(--fav-text-muted, #64748b);
   font-family: sans-serif;
   white-space: normal;
   overflow-wrap: anywhere;

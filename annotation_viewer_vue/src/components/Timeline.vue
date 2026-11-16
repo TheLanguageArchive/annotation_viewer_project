@@ -1,4 +1,6 @@
 <script setup>
+import { annotationStart, annotationEnd } from '../timing.mjs';
+
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue';
 import draggable from 'vuedraggable';
 import { useEafStore, useMediaStore } from '../stores';
@@ -57,8 +59,8 @@ const setTierOverlayElement = (element, tier, slot) => {
 const getTierOverlaySlotCount = (tier) => {
   const events = [];
   Object.values(tier?.annotations || {}).forEach((ann) => {
-    const start = ann.custom_start ?? ann.start ?? ann.referenced_annotation?.custom_start ?? ann.referenced_annotation?.start;
-    const end = ann.custom_end ?? ann.end ?? ann.referenced_annotation?.custom_end ?? ann.referenced_annotation?.end;
+    const start = annotationStart(ann);
+    const end = annotationEnd(ann);
     if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return;
     events.push({ time: start, delta: 1 });
     events.push({ time: end, delta: -1 });
@@ -96,8 +98,8 @@ const syncActiveOverlays = (activeIds) => {
       const overlay = overlays[slot];
       if (!overlay) return;
 
-      const start = ann.custom_start ?? ann.start ?? ann.referenced_annotation?.custom_start ?? ann.referenced_annotation?.start ?? 0;
-      const end = ann.custom_end ?? ann.end ?? ann.referenced_annotation?.custom_end ?? ann.referenced_annotation?.end ?? start;
+      const start = annotationStart(ann);
+      const end = annotationEnd(ann);
       const left = (start / 1000) * eafStore.pixelsPerSecond;
       const width = Math.max(0, ((end - start) / 1000) * eafStore.pixelsPerSecond);
       overlay.style.transform = `translate3d(${left}px, 0, 0) scaleX(${width / 10})`;
@@ -286,8 +288,8 @@ onUnmounted(() => {
 });
 
 const getAnnotationStyle = (ann, tierId) => {
-  const start = ann.custom_start ?? ann.start ?? ann.referenced_annotation?.custom_start ?? ann.referenced_annotation?.start ?? 0;
-  const end = ann.custom_end ?? ann.end ?? ann.referenced_annotation?.custom_end ?? ann.referenced_annotation?.end ?? 0;
+  const start = annotationStart(ann);
+  const end = annotationEnd(ann);
   const duration = end - start;
   
   return {
@@ -376,8 +378,8 @@ const onTrackMouseUp = (event) => {
 const jumpToAnnotation = (ann, event) => {
   event.stopPropagation();
   event.preventDefault();
-  const start = ann.custom_start ?? ann.start ?? ann.referenced_annotation?.start ?? 0;
-  const end = ann.custom_end ?? ann.end ?? ann.referenced_annotation?.end ?? 0;
+  const start = annotationStart(ann);
+  const end = annotationEnd(ann);
   mediaStore.setSelection(start, end);
   mediaStore.updateTime(start);
   scrollTimeline(true);
@@ -537,7 +539,7 @@ const selectTier = (id) => {
 <style scoped>
 .custom-tooltip {
   position: fixed;
-  background: #333;
+  background: #334155;
   color: white;
   padding: 6px 12px;
   border-radius: 4px;
@@ -611,7 +613,7 @@ const selectTier = (id) => {
 
 .draggable-tier-list .sortable-ghost {
   opacity: 0.4;
-  background: #e2e2e2;
+  background: #dce6ee;
 }
 
 .tracks-container {

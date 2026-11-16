@@ -1,6 +1,6 @@
 {
   "name": "media-player-vue",
-  "version": "1.0.165",
+  "version": "1.0.169",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

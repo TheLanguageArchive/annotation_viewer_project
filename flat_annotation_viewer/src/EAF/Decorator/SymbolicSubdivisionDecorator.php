@@ -36,11 +36,11 @@ class SymbolicSubdivisionDecorator
             // symbolic subdivision needs the referenced annotation
             // to divide the timeslots evenly between the start and end
             $first      = current($annotations);
-            $referenced = $first['referenced_annotation'];
+            $referenced = $first['referenced_annotation'] ?? null;
             $total      = count($annotations);
 
-            $start = $referenced['custom_start'] ?? $referenced['start'];
-            $end   = $referenced['custom_end']   ?? $referenced['end'];
+            $start = $referenced['custom_start'] ?? $referenced['start'] ?? null;
+            $end   = $referenced['custom_end']   ?? $referenced['end'] ?? null;
 
             // getting the first annotation start and end time
             // and calculating the duration by dividing the time with

@@ -8,7 +8,6 @@ use Drupal\Core\Session\AccountInterface;
 use Drupal\file\FileInterface;
 use Drupal\media\MediaInterface;
 use Drupal\node\NodeInterface;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -43,25 +42,31 @@ class VisualizationController extends ControllerBase {
         return new JsonResponse(['status' => 'failed', 'message' => 'The source changed. Reload the viewer.'], 409, $headers);
       }
       $status = $generator->request($file);
-      if ($status['status'] !== 'ready') {
-        $headers['Retry-After'] = '5';
-        return new JsonResponse($status, $status['status'] === 'failed' ? 503 : 202, $headers);
+      $view = $kind === 'status' ? $request->query->get('view', 'spectrogram') : ($kind === 'peaks' ? 'waveform' : 'spectrogram');
+      if (!in_array($view, ['waveform', 'spectrogram'], TRUE)) return new JsonResponse(['message' => 'Invalid visualization.'], 400, $headers);
+      if (($status[$view . '_status'] ?? $status['status']) !== 'ready') {
+        $headers['Retry-After'] = '1';
+        if ($kind === 'status' && \Drupal::hasService('flat_browser.push') && \Drupal::service('flat_browser.push')->enabled()) {
+          // This route has already checked node, media AND file-download access,
+          // including for anonymous viewers. Tokens grant this version only.
+          $status['push'] = \Drupal::service('flat_browser.push')->resourceSubscription('visualization:' . $key);
+        }
+        return new JsonResponse($status, in_array($status['status'], ['failed', 'unavailable']) ? 503 : 202, $headers);
       }
       if ($kind === 'status') {
         $parameters = ['node' => $node->id(), 'media' => $media->id()];
+        $status['status'] = 'ready';
         $status['peaks_url'] = \Drupal\Core\Url::fromRoute('flat_media_visualization.data', $parameters + ['kind' => 'peaks'], ['query' => ['v' => $key]])->toString();
         $status['spectrogram_url'] = \Drupal\Core\Url::fromRoute('flat_media_visualization.data', $parameters + ['kind' => 'spectrogram'], ['query' => ['v' => $key]])->toString();
         return new JsonResponse($status, 200, $headers);
       }
-      $path = $generator->directory($key) . '/' . $kind . '.json';
+      $path = $generator->artifact($key, $file, $kind . '.json');
       $headers['Content-Type'] = 'application/json';
       $headers['X-Content-Type-Options'] = 'nosniff';
       $gzip = \Symfony\Component\HttpFoundation\AcceptHeader::fromString($request->headers->get('Accept-Encoding', ''))->get('gzip');
-      if ($gzip && $gzip->getQuality() > 0 && is_file($path . '.gz')) {
-        $path .= '.gz';
-        $headers['Content-Encoding'] = 'gzip';
-      }
-      return new BinaryFileResponse($path, 200, $headers, FALSE);
+      return \Drupal::service('flat_media_visualization.artifact_storage')->response(
+        $key, $kind . '.json', $path, $gzip && $gzip->getQuality() > 0, $headers,
+      );
     }
     catch (\Throwable $error) {
       $this->getLogger('flat_media_visualization')->error('Visualization request failed: @error', ['@error' => $error->getMessage()]);

@@ -24,9 +24,9 @@ class SymbolicAssociationDecorator
     {
         foreach ($tier['annotations'] as &$annotation) {
 
-            $ref = $annotation['referenced_annotation'];
-            $annotation['custom_start'] = $ref['custom_start'] ?? $ref['start'];
-            $annotation['custom_end']   = $ref['custom_end'] ?? $ref['end'];
+            $ref = $annotation['referenced_annotation'] ?? null;
+            $annotation['custom_start'] = $ref['custom_start'] ?? $ref['start'] ?? null;
+            $annotation['custom_end']   = $ref['custom_end'] ?? $ref['end'] ?? null;
         }
     }
 }

@@ -8,3 +8,38 @@
 function flat_media_visualization_file_download($uri) {
   if (str_starts_with($uri, 'private://flat-visualizations/')) return -1;
 }
+
+/** Implements hook_queue_info_alter(): never convert media in ordinary cron. */
+function flat_media_visualization_queue_info_alter(&$queues) {
+  unset($queues['flat_media_visualization']['cron']);
+}
+
+/** Queue after media creation/update; referenced bytes may arrive during ingest. */
+function flat_media_visualization_media_insert(\Drupal\media\MediaInterface $media) {
+  _flat_media_visualization_enqueue_media($media);
+}
+
+function flat_media_visualization_media_update(\Drupal\media\MediaInterface $media) {
+  _flat_media_visualization_enqueue_media($media);
+}
+
+/** Source replacements also trigger preparation, even if the media is unchanged. */
+function flat_media_visualization_file_update(\Drupal\file\FileInterface $file) {
+  if (!preg_match('@^(audio|video)/@', $file->getMimeType() ?? '')) return;
+  try { \Drupal::service('flat_media_visualization.generator')->request($file, TRUE); }
+  catch (\Throwable $error) { \Drupal::logger('flat_media_visualization')->error('Cannot queue file @id: @error', ['@id' => $file->id(), '@error' => $error->getMessage()]); }
+}
+
+/** Deleted sources (including files of deleted media) drop their derivatives. */
+function flat_media_visualization_file_delete(\Drupal\file\FileInterface $file) {
+  try { \Drupal::service('flat_media_visualization.generator')->forget($file); }
+  catch (\Throwable $error) { \Drupal::logger('flat_media_visualization')->error('Cannot remove visualizations of file @id: @error', ['@id' => $file->id(), '@error' => $error->getMessage()]); }
+}
+
+function _flat_media_visualization_enqueue_media(\Drupal\media\MediaInterface $media, bool $strict = FALSE) {
+  $file = \Drupal\flat_media_visualization\Controller\VisualizationController::source($media);
+  if ($strict && $file && preg_match('@^(audio|video)/@', $file->getMimeType() ?? '')) {
+    \Drupal::service('flat_media_visualization.generator')->request($file, TRUE);
+  }
+  elseif ($file) flat_media_visualization_file_update($file);
+}

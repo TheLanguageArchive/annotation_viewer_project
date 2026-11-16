@@ -9,8 +9,7 @@ use Drupal\Core\Queue\QueueWorkerBase;
  *
  * @QueueWorker(
  *   id = "flat_media_visualization",
- *   title = @Translation("FLAT media visualizations"),
- *   cron = {"time" = 60}
+ *   title = @Translation("FLAT media visualizations")
  * )
  */
 class VisualizationWorker extends QueueWorkerBase {

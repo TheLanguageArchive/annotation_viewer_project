@@ -7,8 +7,10 @@ use Drupal\node\NodeInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Drupal\Core\Cache\CacheableJsonResponse;
 use Drupal\Core\Cache\CacheableMetadata;
+use Drupal\Core\Site\Settings;
 use Drupal\media\Entity\Media;
 use Drupal\file\Entity\File;
+use Drupal\file\FileInterface;
 use Drupal\flat_permissions\Service\FedoraReader;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
@@ -19,6 +21,16 @@ use Drupal\flat_annotation_viewer\EAF\Resolver\MediaResolver;
  * Controller for the FLAT Annotation Viewer API.
  */
 class AnnotationApiController extends ControllerBase {
+
+  /**
+   * Default EAF size limit; parsing needs several times this in memory.
+   */
+  const DEFAULT_MAX_EAF_BYTES = 20 * 1024 * 1024;
+
+  /**
+   * MIME types identifying ELAN annotation files.
+   */
+  const EAF_MIME_TYPES = ['text/x-eaf+xml', 'application/x-eaf+xml'];
 
   public function __construct(
     protected readonly ?FedoraReader $fedoraReader = NULL,
@@ -160,9 +172,11 @@ class AnnotationApiController extends ControllerBase {
     if ($eaf_result['status'] !== 'ok') {
       $status_code = $eaf_result['status'] === 'forbidden' ? 403 : 502;
       $response_data['status'] = 'error';
-      $response_data['message'] = $eaf_result['status'] === 'forbidden'
-        ? 'Access denied'
-        : 'Unable to read annotation file';
+      $response_data['message'] = match ($eaf_result['status']) {
+        'forbidden' => 'Access denied',
+        'too_large' => 'The annotation file is too large to display',
+        default => 'Unable to read annotation file',
+      };
       $response = new CacheableJsonResponse($response_data, $status_code);
       $response->addCacheableDependency($cache_metadata);
     $response->headers->set('Cache-Control', 'private, no-store');
@@ -170,29 +184,135 @@ class AnnotationApiController extends ControllerBase {
       return $response;
     }
 
-    if (!empty($eaf_xml)) {
-      try {
-        $xml_element = simplexml_load_string($eaf_xml);
-        if ($xml_element !== FALSE) {
-          $parser = new Parser($xml_element, new MediaResolver($locations));
-          $response_data['annotation'] = $parser->parse();
-        }
-        else {
-          \Drupal::logger('flat_annotation_viewer')->error('Invalid EAF XML for node @nid.', ['@nid' => $node->id()]);
-        }
-      } catch (\Exception $e) {
-        \Drupal::logger('flat_annotation_viewer')->error('Failed to parse EAF for node @nid: @message', [
-          '@nid' => $node->id(),
-          '@message' => $e->getMessage(),
-        ]);
+    // Parsing and JSON encoding both handle untrusted file content: any error
+    // (including TypeErrors from well-formed non-EAF XML) is a JSON error.
+    try {
+      if (!empty($eaf_xml)) {
+        $xml_element = $this->loadEafXml($eaf_xml);
+        unset($eaf_xml, $eaf_result);
+        $parser = new Parser($xml_element, new MediaResolver($locations));
+        $response_data['annotation'] = $parser->parse();
+        unset($parser, $xml_element);
       }
+      $response = new CacheableJsonResponse($response_data);
     }
-
-    $response = new CacheableJsonResponse($response_data);
+    catch (\Throwable $e) {
+      \Drupal::logger('flat_annotation_viewer')->error('Failed to parse EAF for node @nid: @message', [
+        '@nid' => $node->id(),
+        '@message' => $e->getMessage(),
+      ]);
+      $response = new CacheableJsonResponse([
+        'pid' => $node->id(),
+        'accessible' => TRUE,
+        'locations' => $locations,
+        'annotation' => NULL,
+        'status' => 'error',
+        'message' => 'Unable to parse annotation file',
+      ], 502);
+    }
     $response->addCacheableDependency($cache_metadata);
     $response->headers->set('Cache-Control', 'private, no-store');
     $response->headers->set('Vary', 'Cookie, Authorization');
     return $response;
+  }
+
+  /**
+   * Parses EAF text without network access or PHP warnings for bad markup.
+   *
+   * @throws \UnexpectedValueException
+   *   When the content is not well-formed XML with an ANNOTATION_DOCUMENT root
+   *   containing the HEADER and TIME_ORDER sections the parser requires.
+   */
+  protected function loadEafXml(string $eaf_xml): \SimpleXMLElement {
+    $previous = libxml_use_internal_errors(TRUE);
+    try {
+      $xml_element = simplexml_load_string($eaf_xml, \SimpleXMLElement::class, LIBXML_NONET | LIBXML_COMPACT);
+    }
+    finally {
+      libxml_clear_errors();
+      libxml_use_internal_errors($previous);
+    }
+    if ($xml_element === FALSE) {
+      throw new \UnexpectedValueException('Invalid EAF XML.');
+    }
+    if ($xml_element->getName() !== 'ANNOTATION_DOCUMENT' || !isset($xml_element->HEADER, $xml_element->TIME_ORDER)) {
+      throw new \UnexpectedValueException('The annotation file is not an EAF document.');
+    }
+    return $xml_element;
+  }
+
+  /**
+   * Returns the configured maximum EAF size in bytes.
+   *
+   * Parsing needs several times the file size in memory, so larger files are
+   * refused before they are read. Override with the
+   * flat_annotation_viewer_max_eaf_bytes setting in settings.php.
+   */
+  public static function maxEafBytes(): int {
+    $max = (int) Settings::get('flat_annotation_viewer_max_eaf_bytes', self::DEFAULT_MAX_EAF_BYTES);
+    return $max > 0 ? $max : self::DEFAULT_MAX_EAF_BYTES;
+  }
+
+  /**
+   * Whether a file is an ELAN annotation file rather than another document.
+   *
+   * The annotation media bundle also accepts txt, doc, docx, pdf and tbt.
+   */
+  public static function isEafFile(FileInterface $file): bool {
+    if (in_array(strtolower((string) $file->getMimeType()), self::EAF_MIME_TYPES, TRUE)) {
+      return TRUE;
+    }
+    foreach ([$file->getFilename(), $file->getFileUri()] as $name) {
+      if (is_string($name) && strtolower(pathinfo(parse_url($name, PHP_URL_PATH) ?: $name, PATHINFO_EXTENSION)) === 'eaf') {
+        return TRUE;
+      }
+    }
+    return FALSE;
+  }
+
+  /**
+   * Reads an EAF file, refusing files above the configured size.
+   *
+   * The stored size is checked before any bytes are read, and the read is
+   * bounded so files with a missing or wrong stored size are refused too.
+   *
+   * @return array{status: string, content: string|null}
+   */
+  protected function readEafFile(FileInterface $file, string $uri): array {
+    $max = self::maxEafBytes();
+    $size = $file->getSize();
+    if ($size !== NULL && (int) $size > $max) {
+      return $this->tooLarge($file, (int) $size, $max);
+    }
+    $read = static fn() => @file_get_contents($uri, FALSE, NULL, 0, $max + 1);
+    // Without FLAT Permissions, use the site's normal stream wrapper
+    // credentials. Never retry a failed trusted read with other access.
+    $content = $this->fedoraReader !== NULL
+      ? $this->fedoraReader->runAs($read)
+      : $read();
+    if ($content === FALSE) {
+      $this->getLogger('flat_annotation_viewer')->error('Unable to read EAF file @fid from @uri.', [
+        '@fid' => $file->id(),
+        '@uri' => $uri,
+      ]);
+      return ['status' => 'unavailable', 'content' => NULL];
+    }
+    if (strlen($content) > $max) {
+      return $this->tooLarge($file, NULL, $max);
+    }
+    return ['status' => 'ok', 'content' => $content];
+  }
+
+  /**
+   * Logs and reports an EAF file above the size limit.
+   */
+  private function tooLarge(FileInterface $file, ?int $size, int $max): array {
+    $this->getLogger('flat_annotation_viewer')->warning('EAF file @fid (@size bytes) exceeds the @max byte annotation viewer limit.', [
+      '@fid' => $file->id(),
+      '@size' => $size ?? 'more than ' . $max,
+      '@max' => $max,
+    ]);
+    return ['status' => 'too_large', 'content' => NULL];
   }
 
   /**
@@ -211,43 +331,34 @@ class AnnotationApiController extends ControllerBase {
       $has_forbidden = false;
       foreach (Media::loadMultiple($mids) as $media) {
         $cache_metadata->addCacheableDependency($media);
+        $source_field = $media->getSource()->getConfiguration()['source_field'] ?? 'field_media_file';
+        if (!$media->hasField($source_field) || $media->get($source_field)->isEmpty()) {
+          continue;
+        }
+        $file = $media->get($source_field)->entity;
+        // Only ELAN files are parsed; PDFs or Word documents in the same
+        // bundle are neither read nor reported as inaccessible annotations.
+        if (!$file instanceof File || !self::isEafFile($file)) {
+          continue;
+        }
         $media_access = $media->access('view', NULL, TRUE);
         $cache_metadata->addCacheableDependency($media_access);
         if (!$media_access->isAllowed()) {
           $has_forbidden = true;
           continue;
         }
-        $source_field = $media->getSource()->getConfiguration()['source_field'] ?? 'field_media_file';
-        if ($media->hasField($source_field) && !$media->get($source_field)->isEmpty()) {
-          $file = $media->get($source_field)->entity;
-          if ($file instanceof File) {
-            $cache_metadata->addCacheableDependency($file);
-            $file_access = $file->access('download', NULL, TRUE);
-            $cache_metadata->addCacheableDependency($file_access);
-            if (!$file_access->isAllowed()) {
-              $has_forbidden = true;
-              continue;
-            }
-            $uri = $file->getFileUri();
-            if (!$uri) {
-              continue;
-            }
-            $read = static fn() => @file_get_contents($uri);
-            // Without FLAT Permissions, use the site's normal stream wrapper
-            // credentials. Never retry a failed trusted read with other access.
-            $content = $this->fedoraReader !== NULL
-              ? $this->fedoraReader->runAs($read)
-              : $read();
-            if ($content === FALSE) {
-              $this->getLogger('flat_annotation_viewer')->error('Unable to read EAF file @fid from @uri.', [
-                '@fid' => $file->id(),
-                '@uri' => $uri,
-              ]);
-              return ['status' => 'unavailable', 'content' => NULL];
-            }
-            return ['status' => 'ok', 'content' => $content];
-          }
+        $cache_metadata->addCacheableDependency($file);
+        $file_access = $file->access('download', NULL, TRUE);
+        $cache_metadata->addCacheableDependency($file_access);
+        if (!$file_access->isAllowed()) {
+          $has_forbidden = true;
+          continue;
         }
+        $uri = $file->getFileUri();
+        if (!$uri) {
+          continue;
+        }
+        return $this->readEafFile($file, $uri);
       }
       return ['status' => $has_forbidden ? 'forbidden' : 'unavailable', 'content' => NULL];
     }

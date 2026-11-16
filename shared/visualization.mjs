@@ -1,3 +1,5 @@
+import { waitForVisualizationPush } from './visualization-push.mjs';
+
 // Shared by the two separately bundled Vue applications.
 export function delay(ms, signal) {
   return new Promise((resolve, reject) => {
@@ -14,7 +16,7 @@ async function fetchData(url, signal) {
   return response;
 }
 
-export async function waitForVisualization(url, signal, onPending, { timeout = 600000, interval = 5000 } = {}) {
+export async function waitForVisualization(url, signal, onPending, { timeout = 600000, interval = 1000 } = {}) {
   const deadline = Date.now() + timeout;
   while (true) {
     const response = await fetch(url, { signal, credentials: 'same-origin', cache: 'no-store' });
@@ -24,6 +26,7 @@ export async function waitForVisualization(url, signal, onPending, { timeout = 6
       throw new Error(data.message || 'Visualization unavailable. Please retry.');
     }
     onPending();
+    if (data.push) return waitForVisualizationPush(url, data.push, signal, Math.max(1, deadline - Date.now()));
     if (Date.now() >= deadline) throw new Error('Still preparing the visualization. Please retry shortly.');
     await delay(interval, signal);
   }
@@ -81,8 +84,10 @@ export class Visualization {
       let manifest;
       let peaks;
       if (options.statusUrl) {
-        manifest = await waitForVisualization(options.statusUrl, signal,
-          () => options.onLoading('Preparing visualization on the server…'));
+        const kind = options.spectrogram ? 'spectrogram' : 'waveform';
+        const statusUrl = options.statusUrl + (options.statusUrl.includes('?') ? '&' : '?') + 'view=' + kind;
+        manifest = await waitForVisualization(statusUrl, signal,
+          () => options.onLoading(`Preparing ${kind}…`));
         peaks = parsePeaks(await (await fetchData(manifest.peaks_url, signal)).json(), manifest.duration);
       } else if (!options.spectrogram && options.peaksUrl) {
         peaks = parsePeaks(await (await fetchData(options.peaksUrl, signal)).json(), options.duration);
