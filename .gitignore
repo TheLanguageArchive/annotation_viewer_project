@@ -26,3 +26,5 @@ flat_media_player/js/media-player-v*.js
 !flat_media_player/js/media-player-v166.js
 
 !flat_annotation_viewer/js/annotation-viewer-v198.js
+!flat_annotation_viewer/js/annotation-viewer-v199.js
+!flat_media_player/js/media-player-v169.js
